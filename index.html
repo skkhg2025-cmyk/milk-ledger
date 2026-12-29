@@ -1,0 +1,315 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Milk Ledger</title>
+<meta name="claude:search" content="A simple ledger for door-to-door milk sellers. Add customers, note daily milk, see monthly bills and balances, use a calculator and download PDF bills. Also known as doodh khata or dairy register.">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<meta name="theme-color" content="#ffffff">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+:root{color-scheme:light;--bg:#fff;--card:#fff;--ink:#17231b;--mute:#5b6b60;--line:#d8e2d6;--main:#1f6b45;--on:#fff;--due:#b3401e;--soft:#f3f6f3}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:18px/1.45 system-ui,"Noto Sans Devanagari",sans-serif}
+main{max-width:520px;margin:0 auto;padding:12px 12px 110px}
+h1{font-size:24px;margin:4px 0 10px}
+button,input{font:inherit;color:inherit}
+button{min-height:48px;border:1px solid var(--line);background:var(--card);border-radius:12px;padding:6px 14px;cursor:pointer}
+button.p{background:var(--main);border-color:var(--main);color:var(--on);font-weight:700}
+button:disabled{opacity:.5}
+input{width:100%;min-height:50px;border:1px solid var(--line);background:var(--card);border-radius:12px;padding:8px 12px}
+label{display:block;margin:10px 0 4px;color:var(--mute);font-size:16px}
+.row{display:flex;gap:8px;align-items:center}.row>*{flex:1;min-width:0}
+.card{display:flex;width:100%;text-align:left;justify-content:space-between;align-items:center;gap:8px;margin:8px 0;padding:12px 14px}
+.card b{font-size:20px;overflow-wrap:anywhere}.sm{font-size:15px;color:var(--mute)}.due{color:var(--due);font-weight:700}.r{text-align:right;white-space:nowrap}
+.sum{background:var(--soft);border-radius:14px;padding:12px 14px;margin:10px 0}
+.sum div{display:flex;justify-content:space-between;gap:8px}.sum .big{font-size:22px;border-top:1px solid var(--line);margin-top:6px;padding-top:6px}
+.day{display:grid;grid-template-columns:1fr auto auto;gap:14px;width:100%;text-align:left;margin:4px 0}
+.day.today{border:2px solid var(--main)}.day span:last-child{min-width:64px;text-align:right}
+#fab{position:fixed;right:14px;bottom:18px;width:auto;border-radius:30px;box-shadow:0 4px 14px #0004;z-index:2}
+#veil{position:fixed;inset:0;background:#0007;display:flex;align-items:flex-end;justify-content:center;z-index:3}
+#veil[hidden]{display:none}
+#sheet{background:var(--bg);width:100%;max-width:520px;max-height:92vh;overflow:auto;border-radius:18px 18px 0 0;padding:14px}
+#sheet h2{font-size:20px;margin:0 0 6px}
+.chips{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:8px 0}
+.keys{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}.keys button{min-height:56px;font-size:24px}
+#scr{text-align:right;font-size:30px;padding:10px;background:var(--card);border-radius:12px;min-height:64px;margin-bottom:8px;overflow-wrap:anywhere}
+#note{background:var(--soft);border-radius:12px;padding:8px 12px;font-size:15px}
+</style>
+</head>
+<body>
+<main>
+<div id="note">Opening…</div>
+<div id="view"></div>
+</main>
+<button id="fab" class="p">🧮 Calculator</button>
+<div id="veil" hidden><div id="sheet"></div></div>
+<script>
+const $=id=>document.getElementById(id);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const pad=n=>String(n).padStart(2,'0');
+const iso=d=>d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());
+const num=n=>+(+n||0).toFixed(2);
+const rs=n=>'₹'+num(n).toLocaleString('en-IN');
+let data={},ready=false,cur=null,month=iso(new Date()).slice(0,7),col=null,query='';
+const pending={},chain={};
+const LS='doodh-hisab-v1';
+
+function note(t){$('note').textContent=t;$('note').hidden=!t}
+function local(){
+  try{data=JSON.parse(localStorage.getItem(LS))||{}}catch(e){data={}}
+  ready=true;note('');render();
+}
+async function start(){
+  const timer=setTimeout(()=>note('Internet is slow, records are still opening…'),10000);
+  try{
+    const db=typeof window.claude?.use==='function'&&await claude.use('db'),user=db&&await claude.use('user');
+    const uid=user&&await user.id();
+    if(!uid){clearTimeout(timer);return local()}
+    col=db.collection('data/users/'+uid);
+    col.onSnapshot(s=>{
+      if(!ready&&s.metadata&&s.metadata.fromCache&&!s.docs.length)return;
+      clearTimeout(timer);
+      const next={};
+      s.docs.forEach(d=>next[d.id]=JSON.parse(JSON.stringify(d.data())));
+      for(const id in pending){if(data[id])next[id]=data[id];else delete next[id]}
+      data=next;if(!ready){ready=true;note('')}render();
+    },()=>{clearTimeout(timer);note('Records did not open. Check the internet and reopen the app.')});
+  }catch(e){clearTimeout(timer);note('Records did not open. Check the internet and reopen the app.')}
+}
+function save(id){
+  render();
+  if(!col){try{localStorage.setItem(LS,JSON.stringify(data))}catch(e){note('Could not save!')}return}
+  pending[id]=(pending[id]||0)+1;note('Saving…');
+  chain[id]=(chain[id]||Promise.resolve()).then(()=>data[id]?col.doc(id).set(data[id]):col.doc(id).delete())
+   .then(()=>{if(!--pending[id])delete pending[id];if(!Object.keys(pending).length)note('')})
+   .catch(()=>{if(!--pending[id])delete pending[id];note('⚠️ Not saved. Check the internet and enter it again.')});
+}
+
+function totals(c,m){
+  let q=0,amt=0,paid=0,old=0;
+  for(const d in c.days){const e=c.days[d],k=d.slice(0,7);if(k===m){q+=e.q;amt+=e.q*e.r}else if(k<m)old+=e.q*e.r}
+  for(const p of c.pays){const k=p.d.slice(0,7);if(k===m)paid+=p.a;else if(k<m)old-=p.a}
+  return{q:num(q),amt:num(amt),paid:num(paid),old:num(old),due:num(old+amt-paid)};
+}
+const bal=n=>n<0?'Advance '+rs(-n):'Due '+rs(n);
+const monthName=m=>new Date(m+'-01T12:00').toLocaleDateString('en-IN',{month:'long',year:'numeric'});
+
+function render(){
+  if(!ready)return;
+  if(cur&&data[cur])return page();
+  cur=null;
+  const today=iso(new Date()),m=today.slice(0,7);
+  if(!$('list'))$('view').innerHTML='<h1 style="display:flex;align-items:center;gap:10px"><img src="icon-192.png" alt="" width="44" height="44" style="border-radius:10px">Milk Ledger</h1><div class="row"><button class="p" data-a="new">➕ New customer</button></div><label for="find">Search customer</label><input id="find" placeholder="Type a name"><div id="list"></div><div class="sum"><b>📁 PDF bills for everyone</b><label for="pm">Month</label><input type="month" id="pm" value="'+lastMonth()+'"><div class="row" style="margin-top:8px"><button class="p" data-a="allpdf">Download all PDFs</button></div></div><div class="sum"><b>💾 Backup</b><p class="sm">Records stay only on this phone. Save a backup every week.</p><div class="row"><button data-a="backup">Save backup</button><button data-a="restore">Restore</button></div></div>';
+  const ids=Object.keys(data).filter(i=>data[i].name.toLowerCase().includes(query.toLowerCase())).sort((a,b)=>data[a].name.localeCompare(data[b].name));
+  $('list').innerHTML=ids.map(i=>{const c=data[i],t=totals(c,m),d=c.days[today];
+    return `<div class="row"><button class="card" data-a="open" data-id="${esc(i)}"><span><b>${esc(c.name)}</b><br><span class="sm">Today: ${d?d.q+' L':'not entered'}</span></span><span class="r"><span class="${t.due>0?'due':''}">${bal(t.due)}</span><br><span class="sm">This month ${t.q} L</span></span></button><button style="flex:none" data-a="view" data-id="${esc(i)}">📄 PDF</button></div>`}).join('')
+    ||'<p class="sm">'+(query?'No customer with this name.':'No customers yet. Tap "New customer".')+'</p>';
+}
+function page(){
+  const c=data[cur],t=totals(c,month),today=iso(new Date());
+  const [y,mm]=month.split('-').map(Number),n=new Date(y,mm,0).getDate();
+  let days='';
+  for(let i=1;i<=n;i++){const d=month+'-'+pad(i),e=c.days[d];
+    days+=`<button class="day${d===today?' today':''}" data-a="day" data-d="${d}"><span>Date ${i}${d===today?' (today)':''}</span><span>${e?'<b>'+e.q+' L</b>':'—'}</span><span class="sm">${e?rs(e.q*e.r):'Add'}</span></button>`}
+  const pays=c.pays.map((p,i)=>p.d.slice(0,7)===month?`<div class="row"><span>Date ${+p.d.slice(8)}: <b>${rs(p.a)}</b> received</span><button style="flex:none" data-a="delpay" data-i="${i}">Remove</button></div>`:'').join('');
+  $('view').innerHTML=`<div class="row"><button style="flex:none" data-a="back">⬅ List</button><h1 style="margin:0">${esc(c.name)}</h1><button style="flex:none" data-a="edit" aria-label="Edit">✏️</button></div>
+  <div class="row" style="margin-top:10px"><button style="flex:none" data-a="prev" aria-label="Previous month">◀</button><b style="text-align:center">${monthName(month)}</b><button style="flex:none" data-a="next" aria-label="Next month">▶</button></div>
+  <div class="sum"><div><span>Total milk</span><b>${t.q} L</b></div><div><span>This month’s amount</span><b>${rs(t.amt)}</b></div><div><span>Previous balance</span><b>${rs(t.old)}</b></div><div><span>Received</span><b>${rs(t.paid)}</b></div><div class="big ${t.due>0?'due':''}"><b>${bal(t.due)}</b></div></div>
+  <div class="row"><button class="p" data-a="day" data-d="${today}">🥛 Today’s milk</button><button class="p" data-a="pay">💰 Payment</button></div>
+  <div style="margin:10px 0">${pays}</div>${days}
+  <div class="row" style="margin-top:12px"><button class="p" data-a="pdf">📄 PDF bill</button><button data-a="bill">📋 Copy bill</button></div>`;
+}
+
+function sheet(h){$('sheet').innerHTML=h;$('veil').hidden=false}
+const close=()=>{$('veil').hidden=true};
+const foot=a=>`<div class="row" style="margin-top:12px"><button data-a="close">Close</button><button class="p" data-a="${a}">✔ Save</button></div><p id="err" class="due"></p>`;
+const field=(id,label,val,dec)=>`<label for="${id}">${label}</label><input id="${id}" value="${esc(val)}" ${dec?'inputmode="decimal"':''} autocomplete="off">`;
+const read=id=>{const v=$(id).value.trim().replace(',','.');return v===''?NaN:Number(v)};
+const err=t=>{$('err').textContent=t};
+let editDay='';
+function custForm(c){
+  sheet(`<h2>${c?'Edit customer':'New customer'}</h2>${field('name','Customer name',c?c.name:'')}${field('rate','Price per litre (₹)',c?c.rate:'',1)}${foot(c?'saveedit':'savenew')}${c?'<button class="due" style="width:100%" data-a="askdel">Delete customer</button>':''}`);
+}
+
+let expr='';
+function calc(s){
+  const t=s.match(/\d*\.?\d+|[+\-×÷]/g)||[];let i=0;
+  const val=()=>t[i]==='-'?(i++,-val()):Number(t[i++]);
+  const term=()=>{let v=val();while(t[i]==='×'||t[i]==='÷'){const o=t[i++],b=val();v=o==='×'?v*b:v/b}return v};
+  let v=term();while(t[i]==='+'||t[i]==='-'){const o=t[i++],b=term();v=o==='+'?v+b:v-b}
+  return v;
+}
+function calcSheet(){
+  sheet(`<h2>Calculator</h2><div id="scr">${expr||0}</div><div class="keys">${['C','⌫','÷','×','7','8','9','-','4','5','6','+','1','2','3','=','0','00','.'].map(k=>`<button data-a="key" data-k="${k}" class="${'÷×-+='.includes(k)?'p':''}">${k}</button>`).join('')}<button data-a="close">Close</button></div>`);
+}
+function press(k){
+  if(k==='C')expr='';
+  else if(k==='⌫')expr=expr.slice(0,-1);
+  else if(k==='='){const v=calc(expr);expr=Number.isFinite(v)?String(num(v)):''}
+  else if('÷×-+'.includes(k)){if(expr)expr=expr.replace(/[÷×\-+]$/,'')+k}
+  else if(k==='.'){if(!/\.\d*$/.test(expr))expr+=/\d$/.test(expr)?'.':'0.'}
+  else expr+=k;
+  $('scr').textContent=expr||0;
+}
+
+
+let dl=null;
+typeof window.claude?.use==='function'&&claude.use('downloads').then(d=>{dl=d;render()});
+const bytes=t=>new TextEncoder().encode(t);
+function join(parts){const out=new Uint8Array(parts.reduce((n,p)=>n+p.length,0));let o=0;for(const p of parts){out.set(p,o);o+=p.length}return out}
+const fileName=s=>s.replace(/[\\\/:*?"<>|\x00-\x1f]/g,' ').replace(/^[ .]+|[ .]+$/g,'')||'Customer';
+
+function billImage(c,m){
+  const cv=document.createElement('canvas');cv.width=1240;cv.height=1754;
+  const x=cv.getContext('2d'),t=totals(c,m);
+  x.fillStyle='#fff';x.fillRect(0,0,1240,1754);x.fillStyle='#000';
+  const put=(s,px,py,size=30,bold,align='left',max)=>{x.font=(bold?'bold ':'')+size+'px "Noto Sans Devanagari",sans-serif';x.textAlign=align;x.fillText(s,px,py,max)};
+  const line=py=>x.fillRect(80,py,1080,2);
+  put(c.name,620,110,60,true,'center',1080);
+  put(monthName(m),620,170,38,false,'center');
+  line(205);put('Date',80,250,30,true);put('Litres',620,250,30,true,'right');put('Price',880,250,30,true,'right');put('Amount',1160,250,30,true,'right');line(270);
+  let y=312;
+  for(const d of Object.keys(c.days).filter(d=>d.startsWith(m)).sort()){
+    const e=c.days[d];put(new Date(d+'T12:00').toLocaleDateString('en-IN',{day:'numeric',month:'short',year:'numeric'}),80,y);put(String(e.q),620,y,30,false,'right');put(rs(e.r),880,y,30,false,'right');put(rs(e.q*e.r),1160,y,30,false,'right');y+=38;
+  }
+  line(y-20);put('Total',80,y+32,40,true);put(t.q+' L',620,y+32,40,true,'right');put(rs(t.amt),1160,y+32,40,true,'right');
+  return cv;
+}
+function makePdf(c,m){
+  const bin=atob(billImage(c,m).toDataURL('image/jpeg',0.9).split(',')[1]);
+  const jpg=Uint8Array.from(bin,ch=>ch.charCodeAt(0));
+  const draw='q 595 0 0 842 0 0 cm /I Do Q';
+  const objs=[['<</Type/Catalog/Pages 2 0 R>>'],['<</Type/Pages/Kids[3 0 R]/Count 1>>'],
+    ['<</Type/Page/Parent 2 0 R/MediaBox[0 0 595 842]/Resources<</XObject<</I 4 0 R>>>>/Contents 5 0 R>>'],
+    [`<</Type/XObject/Subtype/Image/Width 1240/Height 1754/ColorSpace/DeviceRGB/BitsPerComponent 8/Filter/DCTDecode/Length ${jpg.length}>>\nstream\n`,jpg,'\nendstream'],
+    [`<</Length ${draw.length}>>\nstream\n${draw}\nendstream`]];
+  const parts=[bytes('%PDF-1.4\n')],offs=[];let len=parts[0].length;
+  const add=p=>{const b=typeof p==='string'?bytes(p):p;parts.push(b);len+=b.length};
+  objs.forEach((o,i)=>{offs.push(len);add(`${i+1} 0 obj\n`);o.forEach(add);add('\nendobj\n')});
+  const xref=len;
+  add('xref\n0 6\n0000000000 65535 f \n'+offs.map(o=>String(o).padStart(10,'0')+' 00000 n \n').join('')+`trailer\n<</Size 6/Root 1 0 R>>\nstartxref\n${xref}\n%%EOF`);
+  return join(parts);
+}
+const CRC=Array.from({length:256},(_,n)=>{for(let k=0;k<8;k++)n=n&1?0xEDB88320^(n>>>1):n>>>1;return n>>>0});
+function crc32(b){let c=0xFFFFFFFF;for(const v of b)c=CRC[(c^v)&255]^(c>>>8);return(c^0xFFFFFFFF)>>>0}
+function makeZip(files){
+  const le=(...a)=>{const o=[];for(const [v,n] of a)for(let i=0;i<n;i++)o.push((v>>>(8*i))&255);return new Uint8Array(o)};
+  const body=[],dir=[];let off=0;
+  for(const f of files){
+    const name=bytes(f.name),crc=crc32(f.data),size=f.data.length;
+    const meta=[[20,2],[0x800,2],[0,2],[0,2],[0x5D9D,2],[crc,4],[size,4],[size,4],[name.length,2],[0,2]];
+    const head=join([le([0x04034b50,4],...meta),name]);
+    dir.push(join([le([0x02014b50,4],[20,2],...meta,[0,2],[0,2],[0,2],[0,4],[off,4]),name]));
+    body.push(head,f.data);off+=head.length+size;
+  }
+  const d=join(dir);
+  return join([...body,d,le([0x06054b50,4],[0,4],[files.length,2],[files.length,2],[d.length,4],[off,4],[0,2])]);
+}
+async function download(filename,data){
+  try{
+    if(dl)await dl.save({filename,data:new Blob([data])});
+    else{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([data]));a.download=filename;a.click()}
+  }catch(e){sheet('<h2>File was not saved</h2><p>Please try again.</p><button data-a="close">Close</button>')}
+}
+let viewId,viewMonth;
+function preview(id,m){
+  viewId=id;viewMonth=m;
+  sheet(`<div class="row"><button style="flex:none" data-a="vprev" aria-label="Previous month">◀</button><b style="text-align:center">${monthName(m)}</b><button style="flex:none" data-a="vnext" aria-label="Next month">▶</button></div><img alt="Bill of ${esc(data[id].name)}" src="${billImage(data[id],m).toDataURL('image/png')}" style="width:100%;border:1px solid var(--line);margin:10px 0"><div class="row"><button data-a="close">Close</button><button class="p" data-a="getpdf">⬇ Download PDF</button></div>`);
+}
+function lastMonth(){const d=new Date();d.setDate(0);return iso(d).slice(0,7)}
+function allPdfs(m){
+  const used={},files=[];
+  for(const c of Object.values(data)){
+    const t=totals(c,m);if(!t.q)continue;
+    let n=fileName(c.name);used[n]=(used[n]||0)+1;if(used[n]>1)n+=' '+used[n];
+    files.push({name:`${n}/${n} ${m}.pdf`,data:makePdf(c,m)});
+  }
+  if(!files.length)return sheet('<h2>No records for this month</h2><button data-a="close">Close</button>');
+  download(`doodh-bill-${m}.zip`,makeZip(files));
+}
+
+function clean(raw){
+  const out={},day=/^\d{4}-\d{2}-\d{2}$/;
+  for(const [id,c] of Object.entries(raw)){
+    if(!c||typeof c.name!=='string'||!c.days||!Array.isArray(c.pays))throw 0;
+    const days={};
+    for(const [d,e] of Object.entries(c.days))if(day.test(d))days[d]={q:num(e.q),r:num(e.r)};
+    out[id]={name:c.name,rate:num(c.rate),days,pays:c.pays.filter(p=>day.test(p.d)).map(p=>({a:num(p.a),d:p.d}))};
+  }
+  return out;
+}
+document.addEventListener('change',async e=>{
+  if(e.target.id!=='bk'||!e.target.files[0])return;
+  try{data=clean(JSON.parse(await e.target.files[0].text()));localStorage.setItem(LS,JSON.stringify(data));close();render()}
+  catch(x){err('This is not a Milk Ledger backup file.')}
+});
+document.addEventListener('input',e=>{if(e.target.id==='find'){query=e.target.value;render()}});
+$('fab').onclick=calcSheet;
+document.addEventListener('click',e=>{
+  if(e.target===$('veil'))return close();
+  const b=e.target.closest('[data-a]');if(!b)return;
+  const a=b.dataset.a,c=data[cur];
+  if(a==='close')close();
+  else if(a==='key')press(b.dataset.k);
+  else if(!ready)return;
+  else if(a==='backup')download(`milk-backup-${iso(new Date())}.json`,JSON.stringify(data));
+  else if(a==='restore')sheet('<h2>Restore backup</h2><p>This replaces all records on this phone.</p><input type="file" id="bk" accept=".json,application/json"><p id="err" class="due"></p><button data-a="close">Cancel</button>');
+  else if(a==='new')custForm();
+  else if(a==='open'){cur=b.dataset.id;month=iso(new Date()).slice(0,7);render();scrollTo(0,0)}
+  else if(a==='back'){cur=null;query='';$('view').innerHTML='';render();scrollTo(0,0)}
+  else if(a==='prev'||a==='next'){const d=new Date(month+'-15T12:00');d.setMonth(d.getMonth()+(a==='next'?1:-1));month=iso(d).slice(0,7);render()}
+  else if(a==='edit')custForm(c);
+  else if(a==='savenew'||a==='saveedit'){
+    const name=$('name').value.trim(),rate=read('rate');
+    if(!name)return err('Enter a name.');
+    if(!(rate>0))return err('Enter a valid price.');
+    const id=a==='savenew'?'c'+Date.now().toString(36)+Math.random().toString(36).slice(2,6):cur;
+    data[id]=a==='savenew'?{name,rate,days:{},pays:[]}:{...c,name,rate};
+    close();save(id);
+  }
+  else if(a==='askdel')sheet(`<h2>${esc(c.name)} — delete?</h2><p>All records of this customer will be erased for good.</p><div class="row"><button data-a="close">Cancel</button><button class="due" data-a="del">Yes, delete</button></div>`);
+  else if(a==='del'){const id=cur;delete data[id];cur=null;$('view').innerHTML='';close();save(id)}
+  else if(a==='day'){
+    editDay=b.dataset.d;month=editDay.slice(0,7);render();
+    const old=c.days[editDay];
+    sheet(`<h2>${+editDay.slice(8)} ${monthName(month)}</h2><div class="sm">Tap litres or type below</div><div class="chips">${[0.25,0.5,1,1.5,2,2.5,3,5].map(q=>`<button data-a="chip" data-q="${q}">${q}</button>`).join('')}</div>${field('qty','Milk (litres)',old?old.q:'',1)}${field('drate','Price (₹ per litre)',old?old.r:c.rate,1)}${foot('saveday')}${old?'<button style="width:100%" data-a="delday">Delete this day’s entry</button>':''}`);
+  }
+  else if(a==='chip')$('qty').value=b.dataset.q;
+  else if(a==='saveday'){
+    const q=read('qty'),r=read('drate');
+    if(!(q>=0))return err('Enter the milk quantity.');
+    if(!(r>0))return err('Enter a valid price.');
+    c.days[editDay]={q,r};close();save(cur);
+  }
+  else if(a==='delday'){delete c.days[editDay];close();save(cur)}
+  else if(a==='pay')sheet(`<h2>Payment received — ${esc(c.name)}</h2>${field('amt','Amount (₹)','',1)}<label for="pdate">Date</label><input type="date" id="pdate" value="${iso(new Date())}">${foot('savepay')}`);
+  else if(a==='savepay'){
+    const v=read('amt'),d=$('pdate').value;
+    if(!(v>0))return err('Enter a valid amount.');
+    if(!d)return err('Choose a date.');
+    c.pays.push({a:v,d});month=d.slice(0,7);close();save(cur);
+  }
+  else if(a==='delpay'){const i=+b.dataset.i;sheet(`<h2>${rs(c.pays[i].a)} — remove this entry?</h2><div class="row"><button data-a="close">Cancel</button><button class="due" data-a="yespay" data-i="${i}">Yes, delete</button></div>`)}
+  else if(a==='yespay'){c.pays.splice(+b.dataset.i,1);close();save(cur)}
+  else if(a==='pdf')preview(cur,month);
+  else if(a==='view')preview(b.dataset.id,iso(new Date()).slice(0,7));
+  else if(a==='vprev'||a==='vnext'){const d=new Date(viewMonth+'-15T12:00');d.setMonth(d.getMonth()+(a==='vnext'?1:-1));preview(viewId,iso(d).slice(0,7))}
+  else if(a==='getpdf')download(`${fileName(data[viewId].name)} ${viewMonth}.pdf`,makePdf(data[viewId],viewMonth));
+  else if(a==='allpdf')allPdfs($('pm').value||lastMonth());
+  else if(a==='bill'){
+    const t=totals(c,month);
+    const lines=Object.keys(c.days).filter(d=>d.startsWith(month)).sort().map(d=>`Date ${+d.slice(8)}: ${c.days[d].q} L`);
+    const text=[`🥛 ${c.name} — ${monthName(month)}`,...lines,`Total milk: ${t.q} L`,`This month: ${rs(t.amt)}`,`Previous balance: ${rs(t.old)}`,`Received: ${rs(t.paid)}`,bal(t.due)].join('\n');
+    const show=()=>sheet(`<h2>Bill</h2><p style="white-space:pre-wrap;user-select:all">${esc(text)}</p><button data-a="close">Close</button>`);
+    try{navigator.clipboard.writeText(text).then(()=>{b.textContent='✔ Copied, now paste in WhatsApp'},show)}catch(x){show()}
+  }
+});
+start();
+if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js');
+if(navigator.storage&&navigator.storage.persist)navigator.storage.persist();
+</script>
+</body>
+</html>
