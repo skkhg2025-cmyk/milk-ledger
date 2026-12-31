@@ -1,0 +1,464 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Milk Help</title>
+<meta name="claude:search" content="A simple ledger for door-to-door milk sellers. Add customers, note daily milk, see monthly bills and balances, use a calculator and download PDF bills. Also known as doodh khata or dairy register.">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<meta name="theme-color" content="#ffffff">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+:root{color-scheme:light;--bg:#f7faf8;--card:#fff;--ink:#17231b;--mute:#5b6b60;--line:#d8e2d6;--main:#1f6b45;--on:#fff;--due:#b3401e;--soft:#f3f6f3}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:18px/1.45 system-ui,"Noto Sans Devanagari",sans-serif}
+main{max-width:520px;margin:0 auto;padding:12px 12px 110px}
+h1{font-size:24px;margin:4px 0 10px}
+button,input{font:inherit;color:inherit}
+button{min-height:48px;border:1px solid var(--line);background:var(--card);border-radius:12px;padding:6px 14px;cursor:pointer}
+button.p{background:var(--main);border-color:var(--main);color:var(--on);font-weight:700}
+button:disabled{opacity:.5}
+input{width:100%;min-height:50px;border:1px solid var(--line);background:var(--card);border-radius:12px;padding:8px 12px}
+label{display:block;margin:10px 0 4px;color:var(--mute);font-size:16px}
+.row{display:flex;gap:8px;align-items:center}.row>*{flex:1;min-width:0}
+.card{display:flex;width:100%;text-align:left;justify-content:space-between;align-items:center;gap:8px;margin:8px 0;padding:12px 14px}
+.card b{font-size:20px;overflow-wrap:anywhere}.sm{font-size:15px;color:var(--mute)}.due{color:var(--due);font-weight:700}.r{text-align:right;white-space:nowrap}
+.sum{background:var(--soft);border-radius:14px;padding:12px 14px;margin:10px 0}
+.sum div{display:flex;justify-content:space-between;gap:8px}.sum .big{font-size:22px;border-top:1px solid var(--line);margin-top:6px;padding-top:6px}
+.day{display:grid;grid-template-columns:1fr auto auto;gap:14px;width:100%;text-align:left;margin:4px 0}
+.day.today{border:2px solid var(--main)}.day span:last-child{min-width:64px;text-align:right}
+#fab{position:fixed;right:14px;bottom:18px;width:auto;border-radius:30px;box-shadow:0 4px 14px #0004;z-index:2}
+#veil{position:fixed;inset:0;background:#0007;display:flex;align-items:flex-end;justify-content:center;z-index:3}
+#veil[hidden]{display:none}
+#sheet{background:var(--bg);width:100%;max-width:520px;max-height:92vh;overflow:auto;border-radius:18px 18px 0 0;padding:14px}
+#sheet h2{font-size:20px;margin:0 0 6px}
+.chips{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:8px 0}
+.keys{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}.keys button{min-height:56px;font-size:24px}
+#scr{text-align:right;font-size:30px;padding:10px;background:var(--card);border-radius:12px;min-height:64px;margin-bottom:8px;overflow-wrap:anywhere}
+#note{background:var(--soft);border-radius:12px;padding:8px 12px;font-size:15px}
+:root{--line:#e4ece6}
+.card,.day,.sum,.profile{box-shadow:0 1px 4px #1f6b4514}
+.sum{background:#fff;border:1px solid var(--line)}
+header{display:flex;align-items:center;gap:10px;margin:0 0 12px}header h1{flex:1;margin:0}
+.icon{border:0;background:transparent;font-size:26px;padding:4px 10px}
+.sec{width:100%;text-align:left;margin-top:12px;display:flex;justify-content:space-between;align-items:center}
+.sec.open{background:#e3f1e7;border-color:var(--main)}
+.avatar{flex:none;width:48px;height:48px;border-radius:50%;background:#e3f1e7;color:var(--main);display:grid;place-items:center;font-weight:700;font-size:22px}
+.who{flex:1;min-width:0}.card .avatar{width:42px;height:42px;font-size:19px}
+.profile{background:linear-gradient(135deg,#1f6b45,#2f8a5b);color:#fff;border-radius:18px;padding:16px;display:flex;gap:14px;align-items:center}
+.profile .avatar{background:#fff}.profile h1{margin:0;overflow-wrap:anywhere}.profile a{color:#fff}
+[data-hold]{user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+.hint{text-align:center;font-size:14px;color:var(--mute);margin:14px 0}
+#add{position:fixed;left:14px;bottom:18px;border-radius:30px;box-shadow:0 4px 14px #0004;z-index:2}
+#add[hidden]{display:none}
+.big-btn{display:block;width:100%;margin:8px 0}
+#view.enter{animation:in .22s ease-out}@keyframes in{from{opacity:0;transform:translateX(28px)}}
+@media (prefers-reduced-motion:reduce){#view.enter{animation:none}}
+.back{flex:none;width:44px;height:44px;min-height:44px;padding:0;border-radius:50%;display:grid;place-items:center;box-shadow:0 1px 4px #1f6b4526;color:var(--main)}
+.back svg{width:22px;height:22px}
+.act{display:flex;align-items:center;justify-content:center;gap:8px;min-height:60px;border-radius:14px;border:0;background:var(--main);color:#fff;font:700 21px/1 system-ui,sans-serif;text-decoration:none;cursor:pointer}
+.act.off{background:#fff;color:var(--mute);border:2px dashed var(--line);font-size:17px}
+.row>.plus{flex:none;align-self:center;width:44px;height:44px;min-height:44px;padding:0;border-radius:50%;display:grid;place-items:center;background:#e3f1e7;border:0;color:var(--main)}
+.row>.plus:active{background:var(--main);color:#fff}
+#add{display:flex;align-items:center;gap:8px}
+</style>
+</head>
+<body>
+<main>
+<div id="note">Opening…</div>
+<div id="view"></div>
+</main>
+<button id="add" class="p" data-a="add" hidden><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Add</button>
+<button id="fab" class="p">🧮 Calculator</button>
+<div id="veil" hidden><div id="sheet"></div></div>
+<script src="firebase-config.js"></script>
+<script>
+const $=id=>document.getElementById(id);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const pad=n=>String(n).padStart(2,'0');
+const iso=d=>d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());
+const num=n=>+(+n||0).toFixed(2);
+const rs=n=>'₹'+num(n).toLocaleString('en-IN');
+let data={},ready=false,cur=null,month=iso(new Date()).slice(0,7),col=null,query='';
+const pending={},chain={};
+const LS='doodh-hisab-v1';
+
+function note(t){$('note').textContent=t;$('note').hidden=!t}
+let secPos={},secs={},fb=null,uid=null,phone='',unsubs=[];
+let openSec='';
+const SK='milk-sections';
+const lsGet=k=>{try{return JSON.parse(localStorage.getItem(k))||{}}catch(e){return{}}};
+function saveLocal(){try{localStorage.setItem(LS,JSON.stringify(data));localStorage.setItem(SK,JSON.stringify(secs));localStorage.setItem(SK+'-pos',JSON.stringify(secPos))}catch(e){note('Could not save!')}}
+function write(kind,id,val){
+  const ref=fb.doc(fb.db,'users',uid,kind,id);
+  (val?fb.setDoc(ref,val):fb.deleteDoc(ref)).catch(()=>note('⚠️ Not saved to your account. Check the internet and your Firebase rules.'));
+}
+function save(id){if(fb)write('customers',id,data[id]);else saveLocal();render()}
+function saveSec(id){if(fb)write('sections',id,secs[id]===undefined?null:{name:secs[id],pos:secPos[id]||0});else saveLocal();render()}
+
+async function start(){
+  const cfg=window.FIREBASE_CONFIG;
+  if(!cfg){data=lsGet(LS);secs=lsGet(SK);secPos=lsGet(SK+'-pos');ready=true;note('');return render()}
+  try{
+    const base='https://www.gstatic.com/firebasejs/13.5.1/firebase-';
+    const [app,au,fs]=await Promise.all(['app','auth','firestore'].map(n=>import(base+n+'.js')));
+    const a=app.initializeApp(cfg),auth=au.getAuth(a);
+    const db=fs.initializeFirestore(a,{localCache:fs.persistentLocalCache({tabManager:fs.persistentMultipleTabManager()})});
+    fb={...au,...fs,auth,db};
+    au.onAuthStateChanged(auth,u=>u?signedIn(u):signedOut());
+  }catch(e){fb=null;note('Could not reach your account. Connect to the internet and reopen the app.')}
+}
+function signedOut(){
+  if(stack.length)history.go(-stack.length);view='';$('add').hidden=true;unsubs.forEach(f=>f());unsubs=[];uid=null;data={};secs={};secPos={};ready=false;cur=null;close();note('');
+  $('view').innerHTML=`<h1 style="display:flex;align-items:center;gap:10px"><img src="icon-192.png" alt="" width="44" height="44" style="border-radius:10px">Milk Help</h1>
+  <label for="ph">Mobile number (10 digits)</label><input id="ph" inputmode="numeric" autocomplete="username">
+  <label for="pw">Password (at least 8 characters)</label><input id="pw" type="password" autocomplete="current-password">
+  <p id="lerr" class="due"></p><div class="row"><button class="p" data-a="login">Log in</button><button data-a="signup">Create account</button></div>
+  <p class="sm">Write your password down. It cannot be recovered in this app.</p>`;
+}
+async function loginWith(create){
+  const n=$('ph').value.replace(/\D/g,'').slice(-10),pw=$('pw').value,say=t=>{if($('lerr'))$('lerr').textContent=t};
+  if(n.length!==10)return say('Enter a 10 digit mobile number.');
+  if(pw.length<8)return say('Password needs at least 8 characters.');
+  say('Please wait…');
+  try{await (create?fb.createUserWithEmailAndPassword:fb.signInWithEmailAndPassword)(fb.auth,n+'@phone.milkledger.invalid',pw)}
+  catch(e){say(e.code==='auth/email-already-in-use'?'This number already has an account. Tap Log in.':e.code==='auth/invalid-credential'?'Wrong number or password.':e.code==='auth/network-request-failed'?'No internet.':'Could not continue ('+e.code+').')}
+}
+function signedIn(u){
+  uid=u.uid;phone=u.email.split('@')[0];data={};secs={};secPos={};ready=false;cur=null;view='';$('view').innerHTML='';note('Loading your records…');
+  const got={};
+  const listen=(kind,apply)=>unsubs.push(fb.onSnapshot(fb.collection(fb.db,'users',uid,kind),{includeMetadataChanges:true},snap=>{
+    if(!got[kind]&&snap.metadata.fromCache&&!snap.docs.length&&navigator.onLine)return;
+    got[kind]={wait:snap.metadata.hasPendingWrites};
+    apply(snap.docs);
+    if(got.customers&&got.sections){ready=true;note(got.customers.wait||got.sections.wait?'Saved on this phone. Waiting to sync…':'');render()}
+  },()=>note('Could not open your account. Check the Firebase rules.')));
+  listen('customers',docs=>{data={};docs.forEach(d=>data[d.id]=JSON.parse(JSON.stringify(d.data())))});
+  listen('sections',docs=>{secs={};secPos={};docs.forEach(d=>{secs[d.id]=String(d.data().name);secPos[d.id]=+d.data().pos||0})});
+}
+async function logout(){
+  note('Syncing before logout…');
+  const ok=await Promise.race([fb.waitForPendingWrites(fb.db).then(()=>true),new Promise(r=>setTimeout(()=>r(false),8000))]);
+  if(!ok)return note('Some records are not synced yet. Connect to the internet, then log out.');
+  await fb.signOut(fb.auth);await fb.terminate(fb.db);await fb.clearIndexedDbPersistence(fb.db).catch(()=>{});location.reload();
+}
+function uploadOld(){
+  const old=lsGet(LS),os=lsGet(SK);
+  for(const id in os)if(secs[id]===undefined){secs[id]=os[id];secPos[id]=+lsGet(SK+'-pos')[id]||0;write('sections',id,{name:os[id],pos:secPos[id]})}
+  for(const id in old)if(!data[id]){data[id]={...old[id]};write('customers',id,old[id])}
+  localStorage.setItem(LS+'-uploaded',JSON.stringify(old));localStorage.removeItem(LS);localStorage.removeItem(SK);render();
+}
+
+function totals(c,m){
+  let q=0,amt=0,paid=0,old=0;
+  for(const d in c.days){const e=c.days[d],k=d.slice(0,7);if(k===m){q+=e.q;amt+=e.q*e.r}else if(k<m)old+=e.q*e.r}
+  for(const p of c.pays){const k=p.d.slice(0,7);if(k===m)paid+=p.a;else if(k<m)old-=p.a}
+  return{q:num(q),amt:num(amt),paid:num(paid),old:num(old),due:num(old+amt-paid)};
+}
+const bal=n=>n<0?'Advance '+rs(-n):'Due '+rs(n);
+const monthName=m=>new Date(m+'-01T12:00').toLocaleDateString('en-IN',{month:'long',year:'numeric'});
+
+let view='';
+const topBar=t=>`<header><button class="back" data-a="goback" aria-label="Back"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></button><h1>${t}</h1></header>`;
+const initial=n=>esc([...n.trim()][0]||'?').toUpperCase();
+function render(){
+  $('add').hidden=!(ready&&!view&&!(cur&&data[cur]));
+  if(!ready)return;
+  if(cur&&data[cur])return page();
+  cur=null;
+  if(view==='settings')return settings();
+  const today=iso(new Date()),m=today.slice(0,7);
+  if(!$('list')){
+    $('view').innerHTML='<header><img src="icon-192.png" alt="" width="44" height="44" style="border-radius:10px"><h1>Milk Help</h1><button class="icon" data-a="settings" aria-label="Settings">⚙️</button></header><input id="find" placeholder="🔍 Search name, number or place" aria-label="Search"><div id="list"></div>';
+    $('find').value=query;
+  }
+  const q=query.toLowerCase();
+  const ids=[...places(),''].flatMap(group).filter(i=>(data[i].name+' '+(data[i].mob||'')+' '+(data[i].addr||'')).toLowerCase().includes(q));
+  const card=i=>{const c=data[i],t=totals(c,m),d=c.days[today];
+    return `<div class="row"><button class="card" data-a="open" data-hold="cust" data-id="${esc(i)}"><span class="avatar">${group(placeOf(c)).indexOf(i)+1}</span><span class="who"><b>${esc(c.name)}</b><br><span class="sm">Today: ${d?d.q+' L':'—'}</span></span><span class="r ${t.due>0?'due':''}">${bal(t.due)}</span></button><button style="flex:none" data-a="view" data-id="${esc(i)}" aria-label="PDF bill">📄</button></div>`};
+  const keys=places();
+  let html='';
+  for(const k of keys){
+    const mine=ids.filter(i=>data[i].sec===k);
+    if(q&&!mine.length)continue;
+    const open=q||openSec===k;
+    html+=`<div class="row" style="margin-top:12px;align-items:stretch"><button class="sec${open?' open':''}" style="margin:0" data-a="toggle" data-hold="sec" data-id="${esc(k)}"><b>${keys.indexOf(k)+1}. ${esc(secs[k])}</b><span class="sm">${mine.length} ${open?'▲':'▼'}</span></button><button class="plus" data-a="addin" data-id="${esc(k)}" aria-label="Add customer to ${esc(secs[k])}"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button></div>`;
+    if(open)html+=mine.map(card).join('')||'<p class="hint">No customers here yet.</p>';
+  }
+  const rest=ids.filter(i=>secs[data[i].sec]===undefined);
+  if(rest.length)html+=(keys.length?'<p class="sm" style="margin:14px 0 0">No section ('+rest.length+')</p>':'')+rest.map(card).join('');
+  $('list').innerHTML=html?html+'<p class="hint">Press and hold a place or name to edit</p>':'<p class="hint">'+(q?'No customer found.':'Tap "Add" to start.')+'</p>';
+}
+function settings(){
+  const n=fb?Object.keys(lsGet(LS)).length:0;
+  const month0=$('pm')?$('pm').value:lastMonth();
+  $('view').innerHTML=`${topBar('Settings')}
+  <div class="sum"><b>📁 PDF bills for everyone</b><label for="pm">Month</label><input type="month" id="pm" value="${month0}"><button class="p big-btn" data-a="allpdf">Download all PDFs</button></div>
+  <div class="sum"><b>💾 Backup</b><p class="sm">${fb?'Records sync to your account when you are online.':'Records stay only on this phone.'} Also save a backup file every week.</p><div class="row"><button data-a="backup">Save backup</button><button data-a="restore">Restore</button></div></div>
+  ${n?`<div class="sum"><b>${n} old customer record(s) are on this phone</b><button class="p big-btn" data-a="upload">Add them to ${esc(phone)}</button></div>`:''}
+  ${fb?`<div class="sum"><b>👤 ${esc(phone)}</b><button class="big-btn" data-a="logout">Log out</button></div>`:'<div class="sum"><b>👤 Login</b><p class="sm">Not set up yet. Add your Firebase values to firebase-config.js.</p></div>'}`;
+}
+function page(){
+  const c=data[cur],t=totals(c,month),today=iso(new Date());
+  const [y,mm]=month.split('-').map(Number),n=new Date(y,mm,0).getDate();
+  let days='';
+  for(let i=1;i<=n;i++){const d=month+'-'+pad(i),e=c.days[d];
+    days+=`<button class="day${d===today?' today':''}" data-a="day" data-d="${d}"><span>Date ${i}${d===today?' (today)':''}</span><span>${e?'<b>'+e.q+' L</b>':'—'}</span><span class="sm">${e?rs(e.q*e.r):'Add'}</span></button>`}
+  const pays=c.pays.map((p,i)=>p.d.slice(0,7)===month?`<div class="row"><span>Date ${+p.d.slice(8)}: <b>${rs(p.a)}</b> received</span><button style="flex:none" data-a="delpay" data-i="${i}">Remove</button></div>`:'').join('');
+  $('view').innerHTML=`${topBar(esc(secs[c.sec]??'Customer'))}<div class="profile" data-hold="cust" data-id="${esc(cur)}"><span class="avatar" style="color:var(--main)">${initial(c.name)}</span><div class="who"><h1>${esc(c.name)}</h1>${c.mob?`<div>📞 <a href="tel:${esc(c.mob)}">${esc(c.mob)}</a></div>`:''}${c.addr?`<div>📍 ${esc(c.addr)}</div>`:''}</div></div>
+  <div class="row" style="margin-top:10px">${c.mob?`<a class="act" href="tel:${esc(c.mob)}">📞 Call</a>`:'<button class="act off" data-a="fill">📞 Add number</button>'}</div>
+  <div class="row" style="margin-top:10px"><button style="flex:none" data-a="prev" aria-label="Previous month">◀</button><b style="text-align:center">${monthName(month)}</b><button style="flex:none" data-a="next" aria-label="Next month">▶</button></div>
+  <div class="sum"><div><span>Total milk</span><b>${t.q} L</b></div><div><span>This month’s amount</span><b>${rs(t.amt)}</b></div><div><span>Previous balance</span><b>${rs(t.old)}</b></div><div><span>Received</span><b>${rs(t.paid)}</b></div><div class="big ${t.due>0?'due':''}"><b>${bal(t.due)}</b></div></div>
+  <div class="row"><button class="p" data-a="day" data-d="${today}">🥛 Today’s milk</button><button class="p" data-a="pay">💰 Payment</button></div>
+  <div style="margin:10px 0">${pays}</div>${days}
+  <div class="row" style="margin-top:12px"><button class="p" data-a="pdf">📄 PDF bill</button><button data-a="bill">📋 Copy bill</button></div><p class="hint">Press and hold the name card to edit</p>`;
+}
+
+const stack=[];
+function push(undo){stack.push(undo);history.pushState({n:stack.length},'')}
+addEventListener('popstate',e=>{const n=e.state?.n||0;while(stack.length>n)stack.pop()()});
+function sheet(h){const hidden=$('veil').hidden;$('sheet').innerHTML=h;$('veil').hidden=false;if(hidden)push(()=>{$('veil').hidden=true})}
+const close=()=>{if($('veil').hidden)return;$('veil').hidden=true;history.back()};
+function enter(){const v=$('view');v.innerHTML='';v.classList.remove('enter');void v.offsetWidth;v.classList.add('enter');render();scrollTo(0,0)}
+const foot=a=>`<button class="p big-btn" data-a="${a}">✔ Save</button><p id="err" class="due"></p>`;
+const field=(id,label,val,dec)=>`<label for="${id}">${label}</label><input id="${id}" value="${esc(val)}" ${dec?'inputmode="decimal"':''} autocomplete="off">`;
+const read=id=>{const v=$(id).value.trim().replace(',','.');return v===''?NaN:Number(v)};
+const err=t=>{$('err').textContent=t};
+let editDay='',editId=null;
+const byPos=(pa,na,pb,nb)=>(pa||1e9)-(pb||1e9)||na.localeCompare(nb);
+const placeOf=c=>secs[c.sec]!==undefined?c.sec:'';
+const group=k=>Object.keys(data).filter(i=>placeOf(data[i])===k).sort((a,b)=>byPos(data[a].pos,data[a].name,data[b].pos,data[b].name));
+const places=()=>Object.keys(secs).sort((a,b)=>byPos(secPos[a],secs[a],secPos[b],secs[b]));
+function moveTo(list,id,n){const out=list.filter(k=>k!==id);out.splice(Math.max(0,Math.min(out.length,Math.round(n)-1)),0,id);return out}
+function orderCustomers(list){list.forEach((k,i)=>{if(data[k].pos!==i+1){data[k].pos=i+1;save(k)}})}
+function orderPlaces(list){list.forEach((k,i)=>{if(secPos[k]!==i+1){secPos[k]=i+1;saveSec(k)}})}
+function custForm(c,sec,id){
+  editId=id||null;
+  const pick=c?c.sec:sec;
+  sheet(`<h2>${c?'Edit customer':'New customer'}</h2>${field('name','Customer name',c?c.name:'')}${field('rate','Price per litre (₹)',c?c.rate:'',1)}${field('mob','Customer mobile number (optional)',c?c.mob||'':'',1)}${field('addr','Address (optional)',c?c.addr||'':'')}<label for="sec">Place</label><select id="sec" style="width:100%;min-height:50px;border-radius:12px;font:inherit"><option value="">No place</option>${Object.keys(secs).map(k=>`<option value="${esc(k)}"${k===pick?' selected':''}>${esc(secs[k])}</option>`).join('')}</select>${field('pos','Position number in this place (1 = first)',c?group(placeOf(c)).indexOf(id)+1:'',1)}${foot(c?'saveedit':'savenew')}${c?'<button class="due" style="width:100%" data-a="askdel">Delete customer</button>':''}`);
+}
+
+let expr='',done=false;
+function calc(s){
+  const t=s.match(/\d*\.?\d+|[+\-×÷]/g)||[];let i=0;
+  const val=()=>t[i]==='-'?(i++,-val()):Number(t[i++]);
+  const term=()=>{let v=val();while(t[i]==='×'||t[i]==='÷'){const o=t[i++],b=val();v=o==='×'?v*b:v/b}return v};
+  let v=term();while(t[i]==='+'||t[i]==='-'){const o=t[i++],b=term();v=o==='+'?v+b:v-b}
+  return v;
+}
+function calcSheet(){
+  sheet(`<h2>Calculator</h2><div id="scr">${expr||0}</div><div class="keys">${['C','⌫','÷','×','7','8','9','-','4','5','6','+','1','2','3','=','0','00','.'].map(k=>`<button data-a="key" data-k="${k}" class="${'÷×-+='.includes(k)?'p':''}">${k}</button>`).join('')}</div>`);
+}
+function press(k){
+  if(done&&/^[\d.]/.test(k))expr='';
+  done=false;
+  if(k==='C')expr='';
+  else if(k==='⌫')expr=expr.slice(0,-1);
+  else if(k==='='){if(!expr)return;const v=calc(expr.replace(/[÷×\-+]$/,''));expr=Number.isFinite(v)?String(num(v)):'';done=true}
+  else if('÷×-+'.includes(k)){if(expr)expr=expr.replace(/[÷×\-+]$/,'')+k}
+  else if(k==='.'){if(!/\.\d*$/.test(expr))expr+=/\d$/.test(expr)?'.':'0.'}
+  else expr+=k;
+  $('scr').textContent=expr||0;
+}
+
+
+let dl=null;
+typeof window.claude?.use==='function'&&claude.use('downloads').then(d=>{dl=d;render()});
+const bytes=t=>new TextEncoder().encode(t);
+function join(parts){const out=new Uint8Array(parts.reduce((n,p)=>n+p.length,0));let o=0;for(const p of parts){out.set(p,o);o+=p.length}return out}
+const fileName=s=>s.replace(/[\\\/:*?"<>|\x00-\x1f]/g,' ').replace(/^[ .]+|[ .]+$/g,'')||'Customer';
+
+function billImage(c,m){
+  const cv=document.createElement('canvas');cv.width=1240;cv.height=1754;
+  const x=cv.getContext('2d'),t=totals(c,m);
+  x.fillStyle='#fff';x.fillRect(0,0,1240,1754);x.fillStyle='#000';
+  const put=(s,px,py,size=30,bold,align='left',max)=>{x.font=(bold?'bold ':'')+size+'px "Noto Sans Devanagari",sans-serif';x.textAlign=align;x.fillText(s,px,py,max)};
+  const line=py=>x.fillRect(80,py,1080,2);
+  put(c.name,620,110,60,true,'center',1080);
+  put(monthName(m),620,170,38,false,'center');
+  line(205);put('Date',80,250,30,true);put('Litres',620,250,30,true,'right');put('Price',880,250,30,true,'right');put('Amount',1160,250,30,true,'right');line(270);
+  let y=312;
+  for(const d of Object.keys(c.days).filter(d=>d.startsWith(m)).sort()){
+    const e=c.days[d];put(new Date(d+'T12:00').toLocaleDateString('en-IN',{day:'numeric',month:'short',year:'numeric'}),80,y);put(String(e.q),620,y,30,false,'right');put(rs(e.r),880,y,30,false,'right');put(rs(e.q*e.r),1160,y,30,false,'right');y+=38;
+  }
+  line(y-20);put('Total',80,y+32,40,true);put(t.q+' L',620,y+32,40,true,'right');put(rs(t.amt),1160,y+32,40,true,'right');
+  return cv;
+}
+function makePdf(c,m){
+  const bin=atob(billImage(c,m).toDataURL('image/jpeg',0.9).split(',')[1]);
+  const jpg=Uint8Array.from(bin,ch=>ch.charCodeAt(0));
+  const draw='q 595 0 0 842 0 0 cm /I Do Q';
+  const objs=[['<</Type/Catalog/Pages 2 0 R>>'],['<</Type/Pages/Kids[3 0 R]/Count 1>>'],
+    ['<</Type/Page/Parent 2 0 R/MediaBox[0 0 595 842]/Resources<</XObject<</I 4 0 R>>>>/Contents 5 0 R>>'],
+    [`<</Type/XObject/Subtype/Image/Width 1240/Height 1754/ColorSpace/DeviceRGB/BitsPerComponent 8/Filter/DCTDecode/Length ${jpg.length}>>\nstream\n`,jpg,'\nendstream'],
+    [`<</Length ${draw.length}>>\nstream\n${draw}\nendstream`]];
+  const parts=[bytes('%PDF-1.4\n')],offs=[];let len=parts[0].length;
+  const add=p=>{const b=typeof p==='string'?bytes(p):p;parts.push(b);len+=b.length};
+  objs.forEach((o,i)=>{offs.push(len);add(`${i+1} 0 obj\n`);o.forEach(add);add('\nendobj\n')});
+  const xref=len;
+  add('xref\n0 6\n0000000000 65535 f \n'+offs.map(o=>String(o).padStart(10,'0')+' 00000 n \n').join('')+`trailer\n<</Size 6/Root 1 0 R>>\nstartxref\n${xref}\n%%EOF`);
+  return join(parts);
+}
+const CRC=Array.from({length:256},(_,n)=>{for(let k=0;k<8;k++)n=n&1?0xEDB88320^(n>>>1):n>>>1;return n>>>0});
+function crc32(b){let c=0xFFFFFFFF;for(const v of b)c=CRC[(c^v)&255]^(c>>>8);return(c^0xFFFFFFFF)>>>0}
+function makeZip(files){
+  const le=(...a)=>{const o=[];for(const [v,n] of a)for(let i=0;i<n;i++)o.push((v>>>(8*i))&255);return new Uint8Array(o)};
+  const body=[],dir=[];let off=0;
+  for(const f of files){
+    const name=bytes(f.name),crc=crc32(f.data),size=f.data.length;
+    const meta=[[20,2],[0x800,2],[0,2],[0,2],[0x5D9D,2],[crc,4],[size,4],[size,4],[name.length,2],[0,2]];
+    const head=join([le([0x04034b50,4],...meta),name]);
+    dir.push(join([le([0x02014b50,4],[20,2],...meta,[0,2],[0,2],[0,2],[0,4],[off,4]),name]));
+    body.push(head,f.data);off+=head.length+size;
+  }
+  const d=join(dir);
+  return join([...body,d,le([0x06054b50,4],[0,4],[files.length,2],[files.length,2],[d.length,4],[off,4],[0,2])]);
+}
+async function download(filename,data){
+  try{
+    if(dl)await dl.save({filename,data:new Blob([data])});
+    else{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([data]));a.download=filename;a.click()}
+  }catch(e){sheet('<h2>File was not saved</h2><p>Please try again.</p>')}
+}
+let viewId,viewMonth;
+function preview(id,m){
+  viewId=id;viewMonth=m;
+  sheet(`<div class="row"><button style="flex:none" data-a="vprev" aria-label="Previous month">◀</button><b style="text-align:center">${monthName(m)}</b><button style="flex:none" data-a="vnext" aria-label="Next month">▶</button></div><img alt="Bill of ${esc(data[id].name)}" src="${billImage(data[id],m).toDataURL('image/png')}" style="width:100%;border:1px solid var(--line);margin:10px 0"><button class="p big-btn" data-a="getpdf">⬇ Download PDF</button>`);
+}
+function lastMonth(){const d=new Date();d.setDate(0);return iso(d).slice(0,7)}
+function allPdfs(m){
+  const used={},files=[];
+  for(const c of Object.values(data)){
+    const t=totals(c,m);if(!t.q)continue;
+    let n=fileName(c.name);used[n]=(used[n]||0)+1;if(used[n]>1)n+=' '+used[n];
+    files.push({name:`${n}/${n} ${m}.pdf`,data:makePdf(c,m)});
+  }
+  if(!files.length)return sheet('<h2>No records for this month</h2>');
+  download(`doodh-bill-${m}.zip`,makeZip(files));
+}
+
+function clean(raw){
+  const list=raw.customers&&raw.sections?raw.customers:raw,out={},sc={},day=/^\d{4}-\d{2}-\d{2}$/,okId=/^[\w-]+$/;
+  for(const [id,n] of Object.entries(raw.sections||{}))if(okId.test(id)&&typeof n==='string')sc[id]=n;
+  for(const [id,c] of Object.entries(list)){
+    if(!okId.test(id)||!c||typeof c.name!=='string'||!c.days||!Array.isArray(c.pays))throw 0;
+    const days={};
+    for(const [d,e] of Object.entries(c.days))if(day.test(d))days[d]={q:num(e.q),r:num(e.r)};
+    out[id]={name:c.name,pos:num(c.pos),rate:num(c.rate),sec:typeof c.sec==='string'?c.sec:'',mob:String(c.mob||''),addr:String(c.addr||''),loc:/^-?\d+(\.\d+)?,-?\d+(\.\d+)?$/.test(c.loc)?c.loc:'',days,pays:c.pays.filter(p=>day.test(p.d)).map(p=>({a:num(p.a),d:p.d}))};
+  }
+  const sp={};for(const id in sc)sp[id]=num(raw.sectionPos?.[id]);
+  return{out,sc,sp};
+}
+document.addEventListener('change',async e=>{
+  if(e.target.id!=='bk'||!e.target.files[0])return;
+  let r;
+  try{r=clean(JSON.parse(await e.target.files[0].text()))}catch(x){return err('This is not a Milk Help backup file.')}
+  if(fb){
+    for(const id in data)if(!r.out[id])write('customers',id,null);
+    for(const id in secs)if(r.sc[id]===undefined)write('sections',id,null);
+    for(const id in r.out)write('customers',id,r.out[id]);
+    for(const id in r.sc)write('sections',id,{name:r.sc[id],pos:r.sp[id]});
+  }
+  data=r.out;secs=r.sc;secPos=r.sp;if(!fb)saveLocal();close();render();
+});
+document.addEventListener('input',e=>{if(e.target.id==='find'){query=e.target.value;render()}});
+$('fab').onclick=calcSheet;
+let timer=0,held=false,sx=0,sy=0;
+const stop=()=>clearTimeout(timer);
+function hold(el){
+  if(held||!ready||!$('veil').hidden)return;
+  stop();held=true;const id=el.dataset.id;
+  if(el.dataset.hold==='cust'){if(data[id])custForm(data[id],null,id)}
+  else secForm(id);
+}
+document.addEventListener('pointerdown',e=>{held=false;stop();const el=e.target.closest('[data-hold]');if(!el||e.target.closest('a'))return;sx=e.clientX;sy=e.clientY;timer=setTimeout(()=>hold(el),550)});
+document.addEventListener('pointermove',e=>{if(Math.hypot(e.clientX-sx,e.clientY-sy)>10)stop()});
+for(const n of ['pointerup','pointercancel','scroll'])addEventListener(n,stop,true);
+document.addEventListener('contextmenu',e=>{const el=e.target.closest('[data-hold]');if(el){e.preventDefault();hold(el)}});
+document.addEventListener('click',e=>{if(held){held=false;e.preventDefault();e.stopImmediatePropagation()}},true);
+function secForm(k){sheet(`<h2>${k?'Edit place':'New place'}</h2>${field('sname','Place name',k?secs[k]:'')}${field('spos','Position number (1 = first)',k?places().indexOf(k)+1:'',1)}<button class="p big-btn" data-a="savesec" data-id="${esc(k)}">✔ Save</button><p id="err" class="due"></p>${k?`<button class="big-btn due" data-a="delsec" data-id="${esc(k)}">Delete place (customers are kept)</button>`:''}`)}
+document.addEventListener('click',e=>{
+  if(e.target===$('veil'))return close();
+  const b=e.target.closest('[data-a]');if(!b)return;
+  const a=b.dataset.a,c=data[cur];
+  if(a==='close')close();
+  else if(a==='key')press(b.dataset.k);
+  else if(a==='goback'){if(stack.length)history.back()}
+  else if(a==='login')loginWith(false);
+  else if(a==='signup')loginWith(true);
+  else if(!ready)return;
+  else if(a==='backup')download(`milk-backup-${iso(new Date())}.json`,JSON.stringify({customers:data,sections:secs,sectionPos:secPos}));
+  else if(a==='restore')sheet('<h2>Restore backup</h2><p>This replaces all records in this app and, if you are logged in, in your account.</p><input type="file" id="bk" accept=".json,application/json"><p id="err" class="due"></p><button data-a="close">Cancel</button>');
+  else if(a==='new')custForm();
+  else if(a==='addin')custForm(null,b.dataset.id);
+  else if(a==='toggle'){openSec=openSec===b.dataset.id?'':b.dataset.id;render()}
+  else if(a==='newsec')secForm('');
+  else if(a==='savesec'){const name=$('sname').value.trim();if(!name)return err('Enter a name.');const k=b.dataset.id||'s'+Date.now().toString(36)+Math.random().toString(36).slice(2,6);const n=read('spos');secs[k]=name;close();saveSec(k);orderPlaces(n>0?moveTo(places(),k,n):places())}
+  else if(a==='delsec'){const k=b.dataset.id;delete secs[k];delete secPos[k];close();saveSec(k)}
+  else if(a==='upload')uploadOld();
+  else if(a==='logout')logout();
+  else if(a==='open'){cur=b.dataset.id;month=iso(new Date()).slice(0,7);push(()=>{cur=null;enter()});enter()}
+  else if(a==='settings'){view='settings';push(()=>{view='';enter()});enter()}
+  else if(a==='add')sheet(`<h2>Add</h2><button class="p big-btn" data-a="new">👤 New customer</button><button class="big-btn" data-a="newsec">📍 New place (section)</button>${openSec&&secs[openSec]!==undefined?`<button class="big-btn" data-a="addin" data-id="${esc(openSec)}">👤 New customer in ${esc(secs[openSec])}</button>`:''}`);
+  else if(a==='prev'||a==='next'){const d=new Date(month+'-15T12:00');d.setMonth(d.getMonth()+(a==='next'?1:-1));month=iso(d).slice(0,7);render()}
+  else if(a==='savenew'||a==='saveedit'){
+    const name=$('name').value.trim(),rate=read('rate');
+    if(!name)return err('Enter a name.');
+    if(!(rate>0))return err('Enter a valid price.');
+    const id=a==='savenew'?'c'+Date.now().toString(36)+Math.random().toString(36).slice(2,6):editId;
+    const sec=$('sec').value,mob=$('mob').value.replace(/[^\d+]/g,''),addr=$('addr').value.trim();
+    if(mob&&mob.replace(/\D/g,'').length<10)return err('Enter a full mobile number, or leave it empty.');
+    if(sec)openSec=sec;
+    const before=data[id],typed=read('pos');
+    const was=before?group(placeOf(before)).indexOf(id)+1:0;
+    const moved=!before||placeOf(before)!==sec;
+    const want=typed>0&&(!before||!moved||typed!==was)?typed:moved?1e9:was;
+    data[id]=a==='savenew'?{name,rate,sec,mob,addr,days:{},pays:[]}:{...data[id],name,rate,sec,mob,addr};
+    close();save(id);
+    orderCustomers(moveTo(group(placeOf(data[id])),id,want));
+  }
+  else if(a==='askdel')sheet(`<h2>${esc(data[editId].name)} — delete?</h2><p>All records of this customer will be erased for good.</p><div class="row"><button data-a="close">Cancel</button><button class="due" data-a="del">Yes, delete</button></div>`);
+  else if(a==='del'){const id=editId;delete data[id];$('veil').hidden=true;history.go(-stack.length);save(id)}
+  else if(a==='day'){
+    editDay=b.dataset.d;month=editDay.slice(0,7);render();
+    const old=c.days[editDay];
+    sheet(`<h2>${+editDay.slice(8)} ${monthName(month)}</h2><div class="sm">Tap litres or type below</div><div class="chips">${[0,0.25,0.5,...Array.from({length:19},(_,i)=>1+i/2)].map(q=>`<button data-a="chip" data-q="${q}">${q}</button>`).join('')}</div>${field('qty','Milk (litres)',old?old.q:'',1)}${field('drate','Price (₹ per litre)',old?old.r:c.rate,1)}${foot('saveday')}${old?'<button style="width:100%" data-a="delday">Delete this day’s entry</button>':''}`);
+  }
+  else if(a==='fill')custForm(c,null,cur);
+  else if(a==='chip')$('qty').value=b.dataset.q;
+  else if(a==='saveday'){
+    const q=read('qty'),r=read('drate');
+    if(!(q>=0))return err('Enter the milk quantity.');
+    if(!(r>0))return err('Enter a valid price.');
+    c.days[editDay]={q,r};close();save(cur);
+  }
+  else if(a==='delday'){delete c.days[editDay];close();save(cur)}
+  else if(a==='pay')sheet(`<h2>Payment received — ${esc(c.name)}</h2>${field('amt','Amount (₹)','',1)}<label for="pdate">Date</label><input type="date" id="pdate" value="${iso(new Date())}">${foot('savepay')}`);
+  else if(a==='savepay'){
+    const v=read('amt'),d=$('pdate').value;
+    if(!(v>0))return err('Enter a valid amount.');
+    if(!d)return err('Choose a date.');
+    c.pays.push({a:v,d});month=d.slice(0,7);close();save(cur);
+  }
+  else if(a==='delpay'){const i=+b.dataset.i;sheet(`<h2>${rs(c.pays[i].a)} — remove this entry?</h2><div class="row"><button data-a="close">Cancel</button><button class="due" data-a="yespay" data-i="${i}">Yes, delete</button></div>`)}
+  else if(a==='yespay'){c.pays.splice(+b.dataset.i,1);close();save(cur)}
+  else if(a==='pdf')preview(cur,month);
+  else if(a==='view')preview(b.dataset.id,iso(new Date()).slice(0,7));
+  else if(a==='vprev'||a==='vnext'){const d=new Date(viewMonth+'-15T12:00');d.setMonth(d.getMonth()+(a==='vnext'?1:-1));preview(viewId,iso(d).slice(0,7))}
+  else if(a==='getpdf')download(`${fileName(data[viewId].name)} ${viewMonth}.pdf`,makePdf(data[viewId],viewMonth));
+  else if(a==='allpdf')allPdfs($('pm').value||lastMonth());
+  else if(a==='bill'){
+    const t=totals(c,month);
+    const lines=Object.keys(c.days).filter(d=>d.startsWith(month)).sort().map(d=>`Date ${+d.slice(8)}: ${c.days[d].q} L`);
+    const text=[`🥛 ${c.name} — ${monthName(month)}`,...lines,`Total milk: ${t.q} L`,`This month: ${rs(t.amt)}`,`Previous balance: ${rs(t.old)}`,`Received: ${rs(t.paid)}`,bal(t.due)].join('\n');
+    const show=()=>sheet(`<h2>Bill</h2><p style="white-space:pre-wrap;user-select:all">${esc(text)}</p>`);
+    try{navigator.clipboard.writeText(text).then(()=>{b.textContent='✔ Copied, now paste in WhatsApp'},show)}catch(x){show()}
+  }
+});
+start();
+if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js');
+if(navigator.storage&&navigator.storage.persist)navigator.storage.persist();
+</script>
+</body>
+</html>
